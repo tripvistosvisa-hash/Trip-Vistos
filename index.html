@@ -353,27 +353,28 @@
 </head>
 <body>
     <div class="container">
-        <div class="header">
-            <div class="header-left">
-                <div class="logo">
-                    <img src="logo.png" alt="Trip Vistos Logo" class="logo-img">
-                    Trip Vistos
+        <div id="pdfContent">
+            <div class="header">
+                <div class="header-left">
+                    <div class="logo">
+                        <img src="logo.png" alt="Trip Vistos Logo" class="logo-img">
+                        Trip Vistos
+                    </div>
+                    <h1 class="header-title">Formulário de Solicitação de Visto de Turismo Americano</h1>
+                    <p class="subtext">Seu visto americano de turismo com atendimento premium e personalizado.</p>
+                    <div class="header-badges">
+                        <span class="header-badge"><i class="fas fa-check-circle"></i> Preenchimento rápido</span>
+                        <span class="header-badge"><i class="fas fa-shield-alt"></i> Seguro e confiável</span>
+                        <span class="header-badge"><i class="fas fa-plane-departure"></i> Foco em DS-160</span>
+                    </div>
                 </div>
-                <h1 class="header-title">Formulário de Solicitação de Visto de Turismo Americano</h1>
-                <p class="subtext">Seu visto americano de turismo com atendimento premium e personalizado.</p>
-                <div class="header-badges">
-                    <span class="header-badge"><i class="fas fa-check-circle"></i> Preenchimento rápido</span>
-                    <span class="header-badge"><i class="fas fa-shield-alt"></i> Seguro e confiável</span>
-                    <span class="header-badge"><i class="fas fa-plane-departure"></i> Foco em DS-160</span>
+                <div class="header-right">
+                    <div class="header-hero">
+                        <i class="fas fa-globe-americas"></i>
+                    </div>
                 </div>
             </div>
-            <div class="header-right">
-                <div class="header-hero">
-                    <i class="fas fa-globe-americas"></i>
-                </div>
-            </div>
-        </div>
-        <form id="visaForm">
+            <form id="visaForm">
             <fieldset>
                 <legend><i class="fas fa-user card-icon"></i> Informações Pessoais</legend>
                 <div class="form-group">
@@ -1156,6 +1157,7 @@
             <button type="button" onclick="limparFormulario()">Limpar Formulário</button>
             <button type="button" onclick="gerarPDF()">Salvar como PDF</button>
         </form>
+        </div>
 
         <footer class="footer">
             <p>© 2026 Trip Vistos - Especialistas em Vistos Americanos</p>
@@ -1183,18 +1185,6 @@
             const field = document.getElementById(fieldId);
             select.addEventListener('change', () => {
                 if (values.includes(select.value)) {
-                    field.style.display = 'block';
-                } else {
-                    field.style.display = 'none';
-                }
-            });
-        }
-
-        function toggleInput(inputId, fieldId) {
-            const input = document.getElementById(inputId);
-            const field = document.getElementById(fieldId);
-            input.addEventListener('input', () => {
-                if (input.value.toLowerCase().includes('terceiro') || input.value.toLowerCase().includes('empresa')) {
                     field.style.display = 'block';
                 } else {
                     field.style.display = 'none';
@@ -1248,16 +1238,75 @@
             maskInput(document.getElementById('cpf'), '999.999.999-99');
         });
 
-        function gerarPDF() {
-            const element = document.getElementById('visaForm');
-            const opt = {
-                margin: 1,
-                filename: 'formulario-visto-trip-vistos.pdf',
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2 },
-                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+        function loadHtml2Pdf(callback) {
+            if (window.html2pdf) {
+                return callback(null);
+            }
+
+            const url = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+            const fallback = 'https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js';
+            let triedFallback = false;
+
+            const script = document.createElement('script');
+            script.src = url;
+            script.async = true;
+            script.onload = () => callback(null);
+            script.onerror = () => {
+                if (!triedFallback) {
+                    triedFallback = true;
+                    script.src = fallback;
+                    document.head.appendChild(script);
+                } else {
+                    callback(new Error('Não foi possível carregar a biblioteca html2pdf.'));
+                }
             };
-            html2pdf().set(opt).from(element).save();
+            document.head.appendChild(script);
+        }
+
+        function gerarPDF() {
+            const element = document.getElementById('pdfContent');
+            if (!element) {
+                alert('Erro: conteúdo para gerar PDF não encontrado.');
+                return;
+            }
+
+            loadHtml2Pdf((loadError) => {
+                if (loadError) {
+                    console.error(loadError);
+                    alert('Não foi possível carregar a biblioteca de PDF. Abrindo impressão do navegador.');
+                    window.print();
+                    return;
+                }
+
+                const opt = {
+                    margin: 10,
+                    filename: 'formulario-visto-trip-vistos.pdf',
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: {
+                        scale: 2,
+                        useCORS: true,
+                        allowTaint: true,
+                        logging: false,
+                        backgroundColor: '#ffffff'
+                    },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak: { mode: ['css', 'legacy'] }
+                };
+
+                try {
+                    html2pdf().set(opt).from(element).save().then(() => {
+                        console.log('PDF gerado com sucesso.');
+                    }).catch((error) => {
+                        console.error('Erro ao salvar PDF:', error);
+                        alert('Erro ao gerar o PDF. Abrindo impressão do navegador.');
+                        window.print();
+                    });
+                } catch (error) {
+                    console.error('Erro ao gerar PDF:', error);
+                    alert('Erro ao gerar o PDF. Abrindo impressão do navegador.');
+                    window.print();
+                }
+            });
         }
 
         function limparFormulario() {
