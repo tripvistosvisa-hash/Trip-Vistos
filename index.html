@@ -1238,29 +1238,31 @@
             maskInput(document.getElementById('cpf'), '999.999.999-99');
         });
 
-        function loadHtml2Pdf(callback) {
-            if (window.html2pdf) {
+        function loadScript(url, callback) {
+            const existing = Array.from(document.querySelectorAll('script')).find(s => s.src === url);
+            if (existing) {
                 return callback(null);
             }
-
-            const url = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-            const fallback = 'https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js';
-            let triedFallback = false;
-
             const script = document.createElement('script');
             script.src = url;
             script.async = true;
             script.onload = () => callback(null);
-            script.onerror = () => {
-                if (!triedFallback) {
-                    triedFallback = true;
-                    script.src = fallback;
-                    document.head.appendChild(script);
-                } else {
-                    callback(new Error('Não foi possível carregar a biblioteca html2pdf.'));
-                }
-            };
+            script.onerror = () => callback(new Error('Falha ao carregar ' + url));
             document.head.appendChild(script);
+        }
+
+        function ensurePdfLibraries(callback) {
+            const scripts = [
+                'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+            ];
+            let index = 0;
+            function next(err) {
+                if (err) return callback(err);
+                if (index === scripts.length) return callback(null);
+                loadScript(scripts[index++], next);
+            }
+            next();
         }
 
         function gerarPDF() {
@@ -1270,7 +1272,7 @@
                 return;
             }
 
-            loadHtml2Pdf((loadError) => {
+            ensurePdfLibraries((loadError) => {
                 if (loadError) {
                     console.error(loadError);
                     alert('Não foi possível carregar a biblioteca de PDF. Abrindo impressão do navegador.');
@@ -1278,34 +1280,46 @@
                     return;
                 }
 
-                const opt = {
-                    margin: 10,
-                    filename: 'formulario-visto-trip-vistos.pdf',
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: {
-                        scale: 2,
-                        useCORS: true,
-                        allowTaint: true,
-                        logging: false,
-                        backgroundColor: '#ffffff'
-                    },
-                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-                    pagebreak: { mode: ['css', 'legacy'] }
-                };
-
-                try {
-                    html2pdf().set(opt).from(element).save().then(() => {
-                        console.log('PDF gerado com sucesso.');
-                    }).catch((error) => {
-                        console.error('Erro ao salvar PDF:', error);
-                        alert('Erro ao gerar o PDF. Abrindo impressão do navegador.');
-                        window.print();
-                    });
-                } catch (error) {
-                    console.error('Erro ao gerar PDF:', error);
-                    alert('Erro ao gerar o PDF. Abrindo impressão do navegador.');
+                const { jsPDF } = window.jspdf;
+                if (!window.html2canvas || !jsPDF) {
+                    alert('Erro interno ao gerar o PDF. Abrindo impressão do navegador.');
                     window.print();
+                    return;
                 }
+
+                html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff',
+                    scrollY: -window.scrollY
+                }).then((canvas) => {
+                    const imgData = canvas.toDataURL('image/jpeg', 1.0);
+                    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+                    const pageWidth = pdf.internal.pageSize.getWidth();
+                    const pageHeight = pdf.internal.pageSize.getHeight();
+                    const imgProps = pdf.getImageProperties(imgData);
+                    const imgWidth = pageWidth;
+                    const imgHeight = (imgProps.height * imgWidth) / imgProps.width;
+                    let heightLeft = imgHeight;
+                    let position = 0;
+
+                    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+                    heightLeft -= pageHeight;
+
+                    while (heightLeft > 0) {
+                        position -= pageHeight;
+                        pdf.addPage();
+                        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+                        heightLeft -= pageHeight;
+                    }
+
+                    pdf.save('formulario-visto-trip-vistos.pdf');
+                }).catch((error) => {
+                    console.error('Erro html2canvas:', error);
+                    alert('Erro ao gerar o PDF com html2canvas. Abrindo impressão do navegador.');
+                    window.print();
+                });
             });
         }
 
